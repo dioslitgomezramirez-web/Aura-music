@@ -1791,7 +1791,7 @@ img,canvas{max-width:100%;height:auto}
               <div class="visualizer-panel">
                 <div class="shelf-header">
                   <div>
-                    <h3>Live Audio Engine</h3>
+                    <h3>Motor de audio</h3>
                     <p id="engineStatus">Visualizador listo para audio real.</p>
                   </div>
                   <button class="icon-button" type="button" data-action="open-player" aria-label="Abrir reproductor">
@@ -1807,17 +1807,17 @@ img,canvas{max-width:100%;height:auto}
               </div>
 
               <aside class="command-panel">
-                <h3>Command Center</h3>
+                <h3>Acciones rápidas</h3>
                 <p>Acciónes rápidas para escuchar, descubrir y controlar la sesión.</p>
                 <div class="command-list">
                   <button class="command-tile" type="button" data-action="ai-dj">
                     <span class="material-symbols-rounded">auto_awesome</span>
-                    <strong>AI DJ</strong>
+                    <strong>DJ inteligente</strong>
                     <span>Mix instantáneo</span>
                   </button>
                   <button class="command-tile" type="button" data-action="smart-queue">
                     <span class="material-symbols-rounded">queue_music</span>
-                    <strong>Smart Queue</strong>
+                    <strong>Cola inteligente</strong>
                     <span>Ordena tu cola</span>
                   </button>
                   <button class="command-tile" type="button" data-action="open-command-center">
@@ -1833,7 +1833,7 @@ img,canvas{max-width:100%;height:auto}
             <div class="premium-grid">
               <section class="now-focus" id="nowFocus"></section>
               <aside class="insight-panel">
-                <h3>Radar IA</h3>
+                <h3>Para ti según tu gusto</h3>
                 <p>Recomendaciones ajustadas a lo que reproduces y guardas.</p>
                 <div id="insightList" class="insight-list"></div>
               </aside>
@@ -2129,10 +2129,10 @@ const TRACK_INTELLIGENCE = {
 };
 
 const PLAYLISTS = [
-  { id: "daily-flow", title: "Daily Flow", subtitle: "Tu mezcla central", icon: "auto_awesome", trackIds: ["1", "2", "3", "4"] },
-  { id: "focus-night", title: "Focus Night", subtitle: "Concentración suave", icon: "nightlight", trackIds: ["3", "5", "6"] },
-  { id: "drive-pulse", title: "Drive Pulse", subtitle: "Ritmo para moverte", icon: "directions_car", trackIds: ["1", "4", "2", "6"] },
-  { id: "liked-mix", title: "Favoritas Mix", subtitle: "Basada en tus likes", icon: "favorite", trackIds: ["2", "5", "1"] }
+  { id: "daily-flow", title: "Mezcla diaria", subtitle: "Tu mezcla central", icon: "auto_awesome", trackIds: ["1", "2", "3", "4"] },
+  { id: "focus-night", title: "Noche de enfoque", subtitle: "Concentración suave", icon: "nightlight", trackIds: ["3", "5", "6"] },
+  { id: "drive-pulse", title: "Ritmo para moverte", subtitle: "Ritmo para moverte", icon: "directions_car", trackIds: ["1", "4", "2", "6"] },
+  { id: "liked-mix", title: "Mezcla de favoritas", subtitle: "Basada en tus likes", icon: "favorite", trackIds: ["2", "5", "1"] }
 ];
 
 const ARTISTS = [
@@ -2151,7 +2151,7 @@ const state = {
   currentView: "home",
   homeTracks: [...LOCAL_TRACKS],
   searchResults: [],
-  likedSongs: loadJson("auralis-liked-songs", []),
+  likedSongs: (() => { const v = loadJson("auralis-liked-songs", []); return Array.isArray(v) ? v.filter(t => t && t.id && t.title && t.audioUrl) : []; })(),
   currentTrack: null,
   isPlaying: false,
   isLoadingAudio: false,
@@ -2178,7 +2178,7 @@ const state = {
 
 const audio = new Audio();
 audio.preload = "metadata";
-audio.crossOrigin = "anonymous";
+/* Sin crossOrigin: las fuentes sin CORS sonarían en silencio */
 let audioContext = null;
 let analyser = null;
 let sourceNode = null;
@@ -2443,7 +2443,7 @@ function handleDocumentClick(event) {
 function setView(view) {
   state.currentView = view;
   document.querySelectorAll("[data-view]").forEach((button) => {
-    button.classList.toggle("active", button.dataset.view === view);
+    button.classList.toggle("active", button.dataset.view === view); button.setAttribute("aria-current", button.dataset.view === view ? "page" : "false");
   });
   elements.homeView.classList.toggle("active", view === "home");
   elements.searchView.classList.toggle("active", view === "search");
@@ -2472,8 +2472,10 @@ async function loadHomeFeed() {
   renderHome();
 }
 
+let searchToken = 0;
 async function performSearch(query) {
   if (!query.trim()) return;
+  const token = ++searchToken;
 
   state.searchStatus = "Buscando...";
   state.searchResults = [];
@@ -2481,6 +2483,7 @@ async function performSearch(query) {
 
   try {
     const results = await fetchItunesTracks(query);
+    if (token !== searchToken) return;
     if (results.length === 0) {
       state.searchResults = searchLocalCatalog(query);
       state.searchStatus = state.searchResults.length > 0
@@ -2491,6 +2494,7 @@ async function performSearch(query) {
       state.searchResults = results;
     }
   } catch {
+    if (token !== searchToken) return;
     state.searchResults = searchLocalCatalog(query);
     state.searchStatus = state.searchResults.length > 0
       ? `Catalogo local para "${query}"`
@@ -2501,7 +2505,7 @@ async function performSearch(query) {
 }
 
 async function fetchItunesTracks(query) {
-  const response = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(query)}&entity=song&limit=25`);
+  const response = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(query)}&media=music&entity=song&country=DO&limit=25`);
   if (!response.ok) {
     throw new Error("Error de red");
   }
@@ -2516,7 +2520,7 @@ async function fetchItunesTracks(query) {
       album: track.collectionName,
       cover: track.artworkUrl100 ? track.artworkUrl100.replace("100x100bb", "300x300bb") : createCoverDataUrl(track.trackName, track.artistName),
       audioUrl: track.previewUrl,
-      durationSeconds: Math.round((track.trackTimeMillis || 30000) / 1000)
+      durationSeconds: 30, preview: true, fullSeconds: Math.round((track.trackTimeMillis || 30000) / 1000)
     }));
 }
 
@@ -2553,17 +2557,16 @@ function handleSearchKeydown(event) {
   }
 
   if (event.key !== "Enter") return;
-  const firstSuggestion = elements.suggestionPanel.querySelector(".suggestion-item");
-  if (firstSuggestion && elements.searchInput.value.trim().length > 0) {
-    event.preventDefault();
-    applySuggestion(firstSuggestion);
-  }
+  hideSuggestions(); /* Enter busca el texto exacto escrito */
 }
 
+let playToken = 0;
 async function playTrack(track, newQueue = null) {
+  const token = ++playToken;
   try {
     if (newQueue) state.queue = newQueue;
     state.currentTrack = track;
+    state.duration = 0; state.progress = 0;
     state.isLoadingAudio = true;
     await setupAudioGraph();
     renderMiniPlayer();
@@ -2572,16 +2575,18 @@ async function playTrack(track, newQueue = null) {
     audio.src = track.audioUrl;
     audio.load();
     await audio.play();
+    if (token !== playToken) return;
     state.isPlaying = true;
     state.isLoadingAudio = false;
     recordPlayback(track);
     startVisualizer();
     renderMiniPlayer();
     renderAllTrackLists();
-  } catch {
+  } catch (err) {
+    if (token !== playToken || err?.name === "AbortError") return;
     state.isPlaying = false;
     state.isLoadingAudio = false;
-    showToast("El navegador bloqueo la reproducción o la URL fallo.");
+    showToast("No se pudo reproducir esta pista. Prueba otra.");
     renderMiniPlayer();
     renderAllTrackLists();
   }
@@ -2609,22 +2614,8 @@ async function togglePlay() {
 }
 
 async function setupAudioGraph() {
-  if (state.audioGraphReady || state.audioGraphFailed) return;
-  try {
-    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-    if (!AudioContextClass) throw new Error("AudioContext no disponible");
-    audioContext = new AudioContextClass();
-    analyser = audioContext.createAnalyser();
-    analyser.fftSize = 128;
-    sourceNode = audioContext.createMediaElementSource(audio);
-    sourceNode.connect(analyser);
-    analyser.connect(audioContext.destination);
-    state.audioGraphReady = true;
-    elements.engineStatus.textContent = "Visualizador conectado al audio real.";
-  } catch {
-    state.audioGraphFailed = true;
-    elements.engineStatus.textContent = "Visualizador en modo visual seguro.";
-  }
+  state.audioGraphFailed = true;
+  if (elements.engineStatus) elements.engineStatus.textContent = "Visualizador en modo visual seguro.";
 }
 
 function startVisualizer() {
@@ -2716,7 +2707,10 @@ function handleEnded() {
     audio.play();
     return;
   }
-  nextTrack();
+  const idx = state.queue.findIndex((t) => t.id === state.currentTrack?.id);
+  if (idx !== -1 && idx < state.queue.length - 1) { nextTrack(); return; }
+  if (state.repeat && state.queue.length > 0) { playTrack(state.queue[0], state.queue); return; }
+  state.isPlaying = false; stopVisualizer(); renderMiniPlayer(); renderAllTrackLists();
 }
 
 function toggleShuffle() {
@@ -2728,7 +2722,7 @@ function toggleShuffle() {
 
 function toggleRepeat() {
   state.repeat = !state.repeat;
-  showToast(state.repeat ? "Repeticion activada." : "Repeticion desactivada.");
+  showToast(state.repeat ? "Repetición activada." : "Repetición desactivada.");
   renderMiniPlayer();
   renderExpandedPlayer();
 }
@@ -2743,7 +2737,7 @@ function runAiDj() {
   state.queue = uniqueTracks([seed, ...state.smartTracks, ...state.homeTracks]).slice(0, 10);
   state.shuffle = true;
   elements.djBadge.textContent = `DJ: ${mood.label}`;
-  showToast(`AI DJ activo: mezcla ${mood.label}.`);
+  showToast(`DJ inteligente activo: mezcla ${mood.label}.`);
   playTrack(state.queue[0], state.queue);
   renderPremiumHome();
 }
@@ -2756,7 +2750,7 @@ function applySmartQueue() {
     ...state.queue,
     ...state.homeTracks
   ]).slice(0, 12);
-  showToast("Smart Queue reorganizo la sesión.");
+  showToast("Cola inteligente reorganizó la sesión.");
   renderExpandedPlayer();
 }
 
@@ -2912,11 +2906,11 @@ function renderPremiumHome() {
       <div class="hero-actions">
         <button class="filled-button" type="button" data-action="play" data-track-id="${focusTrack.id}">
           <span class="material-symbols-rounded">play_arrow</span>
-          <span>Play</span>
+          <span>Reproducir</span>
         </button>
         <button class="tonal-button" type="button" data-action="open-player">
           <span class="material-symbols-rounded">open_in_full</span>
-          <span>Player</span>
+          <span>Reproductor</span>
         </button>
       </div>
     </div>
@@ -3262,8 +3256,8 @@ function closeCommandCenter() {
 function renderCommandResults(query) {
   const normalized = query.trim().toLowerCase();
   const commands = [
-    { id: "ai-dj", icon: "auto_awesome", title: "AI DJ", label: "Crea una mezcla inteligente" },
-    { id: "smart-queue", icon: "queue_music", title: "Smart Queue", label: "Reordena la cola" },
+    { id: "ai-dj", icon: "auto_awesome", title: "DJ inteligente", label: "Crea una mezcla inteligente" },
+    { id: "smart-queue", icon: "queue_music", title: "Cola inteligente", label: "Reordena la cola" },
     { id: "focus", icon: "psychology", title: "Modo Focus", label: "Activa recomendaciones de concentracion" },
     { id: "energy", icon: "bolt", title: "Modo Energía", label: "Activa canciones mas intensas" },
     { id: "open-player", icon: "open_in_full", title: "Player Grande", label: "Abre el reproductor expandido" },
@@ -3446,7 +3440,7 @@ function loadJson(key, fallback) {
 }
 
 function persistJson(key, value) {
-  localStorage.setItem(key, JSON.stringify(value));
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch { showToast("No se pudo guardar en este dispositivo."); }
 }
 
 function escapeHtml(value) {
